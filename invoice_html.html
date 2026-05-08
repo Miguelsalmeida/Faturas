@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Milhas Corajosas — Faturas</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f5f5f3; color: #1a1a1a; min-height: 100vh; padding: 24px 16px; }
+  .app { max-width: 640px; margin: 0 auto; }
+  .header { margin-bottom: 20px; }
+  .header .company { font-size: 11px; color: #888; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 2px; }
+  .header h1 { font-size: 22px; font-weight: 500; }
+  .tabs { display: flex; border-bottom: 0.5px solid #ddd; margin-bottom: 20px; }
+  .tab { padding: 8px 20px; font-size: 14px; background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer; color: #888; transition: all 0.15s; }
+  .tab.active { color: #1a1a1a; font-weight: 500; border-bottom-color: #1a1a1a; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .dropzone { border: 1.5px dashed #ccc; border-radius: 12px; padding: 32px 20px; text-align: center; cursor: pointer; background: #fafaf8; transition: all 0.15s; }
+  .dropzone:hover, .dropzone.drag { border-color: #4a7fd4; background: #eef4ff; }
+  .dropzone .icon { font-size: 32px; margin-bottom: 8px; }
+  .dropzone p { font-size: 14px; font-weight: 500; }
+  .dropzone small { font-size: 12px; color: #888; }
+  .file-info { margin-top: 10px; padding: 10px 14px; background: #fff; border: 0.5px solid #ddd; border-radius: 8px; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .file-info .name { flex: 1; }
+  .file-info .size { color: #888; font-size: 11px; }
+  .btn { height: 40px; padding: 0 18px; border-radius: 8px; border: 0.5px solid #ccc; background: #fff; color: #1a1a1a; font-size: 14px; cursor: pointer; transition: background 0.15s; }
+  .btn:hover { background: #f0f0ee; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-full { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .btn-copy { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; font-size: 13px; }
+  .btn-copy.copied { background: #eafaf1; border-color: #82c99e; color: #1a7a3c; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .full { grid-column: 1 / -1; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: #666; font-weight: 500; }
+  .field input, .field select { height: 36px; padding: 0 10px; border-radius: 8px; border: 0.5px solid #ddd; background: #fff; font-size: 14px; color: #1a1a1a; width: 100%; }
+  .field input:focus, .field select:focus { outline: none; border-color: #4a7fd4; }
+  .result-box { background: #f5f5f3; border-radius: 12px; border: 0.5px solid #ddd; padding: 16px 20px; }
+  .result-box .result-label { font-size: 12px; color: #888; font-weight: 500; margin-bottom: 8px; }
+  .result-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  code { font-size: 12px; background: #fff; padding: 6px 12px; border-radius: 8px; border: 0.5px solid #ddd; color: #333; word-break: break-all; max-width: 360px; overflow-x: auto; display: block; white-space: nowrap; }
+  .results { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
+  .extracted-label { font-size: 12px; color: #888; font-weight: 500; margin-bottom: 10px; }
+  .error { color: #c0392b; font-size: 13px; margin-top: 10px; }
+  .hint { font-size: 11px; color: #aaa; margin-top: 6px; }
+  .actions { display: flex; gap: 10px; margin-top: 16px; }
+  .spin { display: inline-block; animation: spin 1s linear infinite; }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  #file-input { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <p class="company">Milhas Corajosas</p>
+    <h1>Processador de faturas</h1>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('upload')">📎 Carregar fatura</button>
+    <button class="tab" onclick="switchTab('manual')">✏️ Introdução manual</button>
+  </div>
+
+  <!-- UPLOAD TAB -->
+  <div id="tab-upload" class="panel active">
+    <div class="dropzone" id="dropzone" onclick="document.getElementById('file-input').click()"
+      ondragover="event.preventDefault();this.classList.add('drag')"
+      ondragleave="this.classList.remove('drag')"
+      ondrop="handleDrop(event)">
+      <div class="icon">📄</div>
+      <p>Arrasta uma fatura ou clica para escolher</p>
+      <small>PDF ou imagem (JPG, PNG, WEBP)</small>
+    </div>
+    <input type="file" id="file-input" accept=".pdf,image/*" onchange="handleFile(this.files[0])">
+    <div id="file-info" style="display:none" class="file-info">
+      <span id="file-icon"></span>
+      <span class="name" id="file-name"></span>
+      <span class="size" id="file-size"></span>
+    </div>
+    <div id="extract-area" style="display:none;margin-top:14px">
+      <button class="btn btn-full" id="extract-btn" onclick="extractData()">✦ Extrair dados com IA</button>
+    </div>
+    <p id="extract-error" class="error" style="display:none"></p>
+    <div id="extracted-result" style="display:none;margin-top:20px">
+      <p class="extracted-label">DADOS EXTRAÍDOS — podes editar antes de copiar</p>
+      <div class="grid" id="extracted-fields"></div>
+      <div id="extracted-output" class="results"></div>
+    </div>
+  </div>
+
+  <!-- MANUAL TAB -->
+  <div id="tab-manual" class="panel">
+    <div class="grid" id="manual-fields"></div>
+    <div class="actions">
+      <button class="btn btn-full" style="flex:1" onclick="generateManual()">Gerar linha</button>
+      <button class="btn" onclick="resetManual()">Limpar</button>
+    </div>
+    <div id="manual-output" class="results" style="margin-top:20px"></div>
+  </div>
+</div>
+
+<script>
+const CATEGORIES = ["Combustível","Material de escritório","Alimentação","Alojamento","Transportes","Telecomunicações","Serviços","Equipamento","Outro"];
+const VAT_RATES = ["23","13","6","0","Outro"];
+const FIELDS = [
+  {id:"date",label:"Data",placeholder:"AAAA-MM-DD",full:false},
+  {id:"supplier",label:"Fornecedor",placeholder:"Nome do fornecedor",full:false},
+  {id:"nif",label:"NIF",placeholder:"999999999",full:false},
+  {id:"invoice_number",label:"N.º Fatura",placeholder:"FT 2025/001",full:false},
+  {id:"net",label:"Valor Líquido (€)",placeholder:"0.00",full:false},
+  {id:"vat_rate",label:"Taxa IVA (%)",type:"select",options:VAT_RATES,full:false},
+  {id:"vat_amount",label:"IVA (€)",placeholder:"0.00",full:false},
+  {id:"total",label:"Total (€)",placeholder:"0.00",full:false},
+  {id:"category",label:"Categoria",type:"select",options:CATEGORIES,full:true}
+];
+
+let currentFile = null;
+let extractedData = {};
+
+function switchTab(t) {
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',i===(t==='upload'?0:1)));
+  document.getElementById('tab-upload').classList.toggle('active', t==='upload');
+  document.getElementById('tab-manual').classList.toggle('active', t==='manual');
+}
+
+function buildFields(containerId, prefix, data={}) {
+  const c = document.getElementById(containerId);
+  c.innerHTML = '';
+  FIELDS.forEach(f => {
+    const div = document.createElement('div');
+    div.className = 'field' + (f.full ? ' full' : '');
+    const label = document.createElement('label');
+    label.textContent = f.label;
+    div.appendChild(label);
+    let el;
+    if (f.type === 'select') {
+      el = document.createElement('select');
+      el.id = prefix + f.id;
+      f.options.forEach(o => {
+        const opt = document.createElement('option');
+        opt.value = o; opt.textContent = o;
+        if (data[f.id] === o || (!data[f.id] && o === (f.id==='category'?'Outro':'23'))) opt.selected = true;
+        el.appendChild(opt);
+      });
+    } else {
+      el = document.createElement('input');
+      el.type = 'text';
+      el.id = prefix + f.id;
+      el.placeholder = f.placeholder || '';
+      el.value = data[f.id] || '';
+    }
+    div.appendChild(el);
+    c.appendChild(div);
+  });
+}
+
+function getValues(prefix) {
+  const d = {};
+  FIELDS.forEach(f => { d[f.id] = document.getElementById(prefix + f.id)?.value || ''; });
+  return d;
+}
+
+function buildResultHTML(data) {
+  const safeName = (data.supplier||'Fornecedor').replace(/[^a-zA-Z0-9À-ÿ\s]/g,'').replace(/\s+/g,'_');
+  const filename = `${data.date||'0000-00-00'}_${safeName}.pdf`;
+  const row = [data.date,data.supplier,data.nif,data.invoice_number,data.net,data.vat_amount,
+    data.vat_rate?data.vat_rate+'%':'',data.total,data.category].join('\t');
+  return `
+    <div class="result-box">
+      <p class="result-label">NOME DO FICHEIRO SUGERIDO</p>
+      <div class="result-row">
+        <code id="fn-code">${filename}</code>
+        <button class="btn btn-copy" onclick="copyText('${filename}',this)">⎘ Nome</button>
+      </div>
+    </div>
+    <div class="result-box">
+      <p class="result-label">LINHA PARA GOOGLE SHEETS (separada por tabs)</p>
+      <div class="result-row">
+        <code id="row-code">${row}</code>
+        <button class="btn btn-copy" onclick="copyText(${JSON.stringify(row)},this)">⎘ Linha</button>
+      </div>
+      <p class="hint">Colunas: Data · Fornecedor · NIF · N.º Fatura · Líquido · IVA € · Taxa IVA · Total · Categoria</p>
+    </div>`;
+}
+
+function copyText(text, btn) {
+  navigator.clipboard.writeText(text).then(()=>{
+    const orig = btn.innerHTML;
+    btn.innerHTML = '✓ Copiado!';
+    btn.classList.add('copied');
+    setTimeout(()=>{ btn.innerHTML = orig; btn.classList.remove('copied'); }, 1800);
+  });
+}
+
+// MANUAL TAB
+buildFields('manual-fields','m_');
+
+function generateManual() {
+  const data = getValues('m_');
+  document.getElementById('manual-output').innerHTML = buildResultHTML(data);
+}
+function resetManual() {
+  buildFields('manual-fields','m_');
+  document.getElementById('manual-output').innerHTML = '';
+}
+
+// UPLOAD TAB
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('dropzone').classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+}
+function handleFile(f) {
+  if (!f) return;
+  currentFile = f;
+  document.getElementById('file-info').style.display = 'flex';
+  document.getElementById('file-icon').textContent = f.type.startsWith('image/') ? '🖼️' : '📑';
+  document.getElementById('file-name').textContent = f.name;
+  document.getElementById('file-size').textContent = (f.size/1024).toFixed(1)+' KB';
+  document.getElementById('extract-area').style.display = 'block';
+  document.getElementById('extracted-result').style.display = 'none';
+  document.getElementById('extract-error').style.display = 'none';
+}
+
+async function extractData() {
+  if (!currentFile) return;
+  const btn = document.getElementById('extract-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin">⟳</span> A extrair dados…';
+  document.getElementById('extract-error').style.display = 'none';
+
+  try {
+    const b64 = await new Promise((res,rej)=>{
+      const r = new FileReader();
+      r.onload = ()=>res(r.result.split(',')[1]);
+      r.onerror = rej;
+      r.readAsDataURL(currentFile);
+    });
+
+    const mediaType = currentFile.type.startsWith('image/') ? currentFile.type : 'application/pdf';
+    const prompt = `Analisa esta fatura e extrai os seguintes campos em JSON (sem markdown, apenas JSON puro):
+{"date":"AAAA-MM-DD","supplier":"nome do fornecedor","nif":"NIF do fornecedor apenas dígitos","invoice_number":"número da fatura","net":"valor líquido sem IVA apenas número decimal","vat_amount":"valor do IVA em euros apenas número decimal","vat_rate":"taxa de IVA apenas número ex 23","total":"valor total com IVA apenas número decimal","category":"uma de: Combustível, Material de escritório, Alimentação, Alojamento, Transportes, Telecomunicações, Serviços, Equipamento, Outro"}
+Se algum campo não existir usa string vazia. Responde APENAS com o JSON sem mais texto.`;
+
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: [
+          { type: 'image', source: { type: 'base64', media_type: mediaType, data: b64 } },
+          { type: 'text', text: prompt }
+        ]}]
+      })
+    });
+
+    const json = await resp.json();
+    const text = json.content?.find(c=>c.type==='text')?.text || '';
+    const parsed = JSON.parse(text.replace(/```json|```/g,'').trim());
+    extractedData = parsed;
+
+    buildFields('extracted-fields','e_', parsed);
+    document.getElementById('extracted-result').style.display = 'block';
+
+    // rebuild output on field change
+    FIELDS.forEach(f => {
+      const el = document.getElementById('e_'+f.id);
+      if (el) el.addEventListener('input', updateExtractedOutput);
+      if (el) el.addEventListener('change', updateExtractedOutput);
+    });
+    updateExtractedOutput();
+
+  } catch(e) {
+    document.getElementById('extract-error').textContent = 'Não foi possível extrair os dados. Verifica se o ficheiro é legível.';
+    document.getElementById('extract-error').style.display = 'block';
+    console.error(e);
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '✦ Extrair dados com IA';
+}
+
+function updateExtractedOutput() {
+  const data = getValues('e_');
+  document.getElementById('extracted-output').innerHTML = buildResultHTML(data);
+}
+</script>
+</body>
+</html>
